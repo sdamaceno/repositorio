@@ -23,7 +23,6 @@ jobs:
         env:
           HF_HOME: ${{ runner.temp }}/granite-hf
           TOKENIZERS_PARALLELISM: "false"
-          DOCLING_ARTIFACTS_PATH: ${{ runner.temp }}/docling-artifacts
         run: |
           python - <<'PY'
           import hashlib, json, os, platform, time
