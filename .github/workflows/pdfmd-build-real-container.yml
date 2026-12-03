@@ -1,0 +1,50 @@
+name: PDFMD Granite OCI real runtime
+on:
+  push:
+    branches:
+      - experiment/pdfmd-runtime-image-20261203
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout isolated experiment
+        uses: actions/checkout@v4
+      - name: Build image, preload checkpoint and infer real PDF in build
+        run: |
+          docker build --progress=plain \
+            -f experiments/pdfmd-runtime/Dockerfile \
+            -t ghcr.io/sdamaceno/pdfmd-granite-v2-500m:0.11-proof \
+            experiments/pdfmd-runtime
+      - name: Start private loopback service and execute real authenticated HTTP smoke
+        run: |
+          TOKEN=$(openssl rand -hex 32)
+          echo "::add-mask::$TOKEN"
+          docker run --detach --network host --read-only \
+            --tmpfs /tmp:rw,nosuid,size=768m \
+            --name granite-smoke \
+            -e "PDFMD_GRANITE_SERVER_TOKEN=$TOKEN" \
+            ghcr.io/sdamaceno/pdfmd-granite-v2-500m:0.11-proof
+          python -m pip install "reportlab>=4,<5"
+          PDFMD_GRANITE_REMOTE_TOKEN="$TOKEN" timeout 600 \
+            python experiments/pdfmd-runtime/smoke.py
+      - name: Publish OCI image to GitHub Container Registry
+        if: success()
+        env:
+          CR_PAT: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$CR_PAT" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push ghcr.io/sdamaceno/pdfmd-granite-v2-500m:0.11-proof
+      - name: Capture build evidence if failed
+        if: failure()
+        run: |
+          docker ps -a || true
+          docker logs --tail 100 granite-smoke || true
+      - name: Cleanup runner
+        if: always()
+        run: |
+          docker rm -f granite-smoke || true
