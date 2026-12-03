@@ -37,15 +37,16 @@ jobs:
 
           p = Path("granite_synthetic.pdf")
           c = canvas.Canvas(str(p), pagesize=(612, 792))
-          c.setFont("Helvetica-Bold", 17)
-          c.drawString(60, 720, "PDFMD Granite inference proof")
-          c.setFont("Helvetica", 12)
-          c.drawString(60, 675, "This is an original synthetic document, December 2026.")
-          c.drawString(60, 645, "Item: SD-WAN circuit; Quantity: 3; Unit: Mbps.")
-          c.drawString(60, 615, "The Granite model must read this PDF page.")
-          c.showPage()
+          expected_pages = 3
+          for pg in range(1, expected_pages+1):
+              c.setFont("Helvetica-Bold", 17)
+              c.drawString(60, 720, f"PDFMD Granite inference proof page {pg}")
+              c.setFont("Helvetica", 12)
+              c.drawString(60, 675, "Original synthetic document for real model validation.")
+              c.drawString(60, 645, f"Item: SD-WAN circuit; Quantity: {pg * 3}; Unit: Mbps.")
+              c.drawString(60, 615, f"Page identifier: SAMPLE_{pg:02d}.")
+              c.showPage()
           c.save()
-          expected_pages = 1
           preset = "granite_docling_v2_500m"
           print("EVIDENCE_START", json.dumps({
               "preset":preset,
@@ -73,17 +74,21 @@ jobs:
           doc=result.document
           assert len(doc.pages)==expected_pages, (len(doc.pages), expected_pages)
           md=doc.export_to_markdown()
-          md_page=doc.export_to_markdown(page_no=1)
+          per_page = [doc.export_to_markdown(page_no=pg) for pg in range(1,expected_pages+1)]
+          assert len(per_page)==expected_pages
+          for pg,txt in enumerate(per_page,1):
+              print("PAGE_EVIDENCE", pg, repr(txt[:600]), flush=True)
+              assert isinstance(txt,str) and "SD-WAN" in txt.upper(), (pg,txt[:120])
+              assert f"SAMPLE_{pg:02d}" in txt.upper().replace(" ",""), (pg,txt[:120])
           print("GRANITE_FULL_MARKDOWN:", repr(md[:2000]), flush=True)
-          print("GRANITE_PAGE_MARKDOWN:", repr(md_page[:2000]), flush=True)
           Path("granite_synthetic.md").write_text(md,encoding="utf-8")
           assert isinstance(md,str) and len(md)>30, "Empty or invalid inference"
           assert ("PDFMD" in md.upper() or "SD-WAN" in md.upper()), "Grounded content not recognized"
           proof={
               "inference_kind":"real_docling_vlm",
               "preset":preset,
-              "expected_pages":1,
-              "model_pages_executed":1,
+              "expected_pages":expected_pages,
+              "model_pages_executed":len(per_page),
               "conversion_status":status,
               "elapsed_seconds":elapsed,
               "docling_version":version("docling"),
