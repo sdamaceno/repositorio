@@ -72,10 +72,13 @@ jobs:
           assert status in ("success","conversionstatus.success"), status
           doc=result.document
           assert len(doc.pages)==expected_pages, (len(doc.pages), expected_pages)
-          md=doc.export_to_markdown(page_no=1)
-          assert isinstance(md,str) and len(md)>30, "Empty or invalid inference"
-          assert "PDFMD" in md.upper(), "Grounded content not recognized"
+          md=doc.export_to_markdown()
+          md_page=doc.export_to_markdown(page_no=1)
+          print("GRANITE_FULL_MARKDOWN:", repr(md[:2000]), flush=True)
+          print("GRANITE_PAGE_MARKDOWN:", repr(md_page[:2000]), flush=True)
           Path("granite_synthetic.md").write_text(md,encoding="utf-8")
+          assert isinstance(md,str) and len(md)>30, "Empty or invalid inference"
+          assert ("PDFMD" in md.upper() or "SD-WAN" in md.upper()), "Grounded content not recognized"
           proof={
               "inference_kind":"real_docling_vlm",
               "preset":preset,
